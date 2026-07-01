@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="握力日記">
 <title>握力測定日記</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-adapter-date-fns/3.0.0/chartjs-adapter-date-fns.bundle.min.js"></script>
 <style>
   :root {
     --bg: #f4f6f9;
@@ -61,7 +62,6 @@
     margin-top: 10px;
     min-height: 1.2em;
   }
-  /* stats */
   .stats { display: flex; gap: 10px; }
   .stat {
     flex: 1; text-align: center; padding: 10px 6px;
@@ -71,14 +71,10 @@
   .stat .val { font-size: 1.3rem; font-weight: 700; }
   .stat.l .val { color: var(--left); }
   .stat.r .val { color: var(--right); }
-  /* chart */
-  .chart-wrap { position: relative; height: 240px; }
+  .chart-wrap { position: relative; height: 260px; }
+  .chart-hint { font-size: .72rem; color: var(--muted); text-align: center; margin-top: 6px; }
   .section-title { font-size: 1rem; font-weight: 700; margin: 0 0 12px; }
-  /* records */
-  .rec {
-    border-bottom: 1px solid var(--border);
-    padding: 12px 0;
-  }
+  .rec { border-bottom: 1px solid var(--border); padding: 12px 0; }
   .rec:last-child { border-bottom: none; }
   .rec-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .rec-date { font-size: .85rem; color: var(--muted); }
@@ -95,11 +91,12 @@
     cursor: pointer; padding: 0 4px;
   }
   .empty { text-align: center; color: var(--muted); padding: 20px 0; font-size: .9rem; }
-  .toolbar { display: flex; gap: 8px; margin-bottom: 8px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
   .toolbar button {
-    flex: 1; padding: 8px; font-size: .8rem; border: 1px solid var(--border);
+    flex: 1 1 45%; padding: 10px 8px; font-size: .82rem; border: 1px solid var(--border);
     background: #fff; border-radius: 8px; cursor: pointer; color: var(--text);
   }
+  .toolbar button.primary { background: var(--primary); color:#fff; border-color: var(--primary); }
   /* modal */
   .overlay {
     position: fixed; inset: 0; background: rgba(0,0,0,0.45);
@@ -141,6 +138,18 @@
   .btn-cancel { background: #f1f5f9; color: var(--text); }
   .btn-save { background: var(--primary); color: #fff; }
   .meta-line { font-size:.78rem; color:var(--muted); text-align:center; margin-bottom:14px; line-height:1.5;}
+  /* 印刷 (PDF保存) 用 */
+  #printArea { display: none; }
+  @media print {
+    body { padding: 0; }
+    body > *:not(#printArea) { display: none !important; }
+    #printArea { display: block !important; }
+    #printArea h1 { font-size: 18pt; }
+    #printArea table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+    #printArea th, #printArea td { border: 1px solid #999; padding: 5px 6px; text-align: left; vertical-align: top; }
+    #printArea th { background: #eee; }
+    #printArea .pmeta { font-size: 9pt; color: #444; margin-bottom: 10px; }
+  }
 </style>
 </head>
 <body>
@@ -163,12 +172,15 @@
   <div class="card">
     <div class="section-title">握力の推移</div>
     <div class="chart-wrap"><canvas id="chart"></canvas></div>
+    <div class="chart-hint">横軸は日時（1時間単位まで表示）。点にさわると詳細が出ます。</div>
   </div>
 
   <div class="card">
     <div class="section-title">記録一覧</div>
     <div class="toolbar">
-      <button id="exportBtn">📤 データを書き出す (JSON)</button>
+      <button id="pdfBtn" class="primary">📄 PDFで保存</button>
+      <button id="csvBtn" class="primary">📊 スプレッドシート(CSV)</button>
+      <button id="exportBtn">💾 バックアップ (JSON)</button>
       <button id="importBtn">📥 読み込む</button>
     </div>
     <input type="file" id="importFile" accept="application/json" style="display:none">
@@ -201,21 +213,21 @@
     </div>
   </div>
 
+  <!-- PDF(印刷)用エリア -->
+  <div id="printArea"></div>
+
 <script>
 const STORAGE_KEY = 'gripDiaryRecords_v1';
 let records = load();
-let pending = null; // 取得中の位置・日時を一時保持
+let pending = null;
 let chart = null;
 
 function load() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
   catch (e) { return []; }
 }
-function save() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-}
+function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); }
 
-// ---- 日時フォーマット ----
 function fmtDate(iso) {
   const d = new Date(iso);
   const w = ['日','月','火','水','木','金','土'][d.getDay()];
@@ -223,7 +235,6 @@ function fmtDate(iso) {
   return `${d.getFullYear()}/${p(d.getMonth()+1)}/${p(d.getDate())}(${w}) ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-// ---- 測定ボタン ----
 const measureBtn = document.getElementById('measureBtn');
 const statusEl = document.getElementById('status');
 
@@ -236,7 +247,6 @@ measureBtn.addEventListener('click', () => {
     openModal();
     return;
   }
-
   measureBtn.disabled = true;
   statusEl.textContent = '📍 位置情報を取得中…（許可を求められたら「許可」を押してください）';
 
@@ -256,7 +266,6 @@ measureBtn.addEventListener('click', () => {
   }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
 });
 
-// ---- 逆ジオコーディング (OpenStreetMap Nominatim) ----
 async function reverseGeocode(lat, lon) {
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1&accept-language=ja`;
@@ -264,12 +273,9 @@ async function reverseGeocode(lat, lon) {
     if (!res.ok) throw new Error('geocode failed');
     const data = await res.json();
     return data.display_name || '';
-  } catch (e) {
-    return ''; // 失敗時は座標のみ
-  }
+  } catch (e) { return ''; }
 }
 
-// ---- モーダル ----
 const overlay = document.getElementById('overlay');
 const inLeft = document.getElementById('inLeft');
 const inRight = document.getElementById('inRight');
@@ -295,32 +301,22 @@ overlay.addEventListener('click', (e) => { if (e.target === overlay) closeModal(
 document.getElementById('saveBtn').addEventListener('click', () => {
   const left = inLeft.value === '' ? null : parseFloat(inLeft.value);
   const right = inRight.value === '' ? null : parseFloat(inRight.value);
-  if (left === null && right === null) {
-    alert('左右どちらかの握力を入力してください。');
-    return;
-  }
+  if (left === null && right === null) { alert('左右どちらかの握力を入力してください。'); return; }
   records.push({
     id: Date.now(),
     datetime: pending.datetime,
-    lat: pending.lat,
-    lon: pending.lon,
-    accuracy: pending.accuracy,
+    lat: pending.lat, lon: pending.lon, accuracy: pending.accuracy,
     address: pending.address,
     left, right,
     comment: inComment.value.trim()
   });
-  save();
-  closeModal();
+  save(); closeModal();
   statusEl.textContent = '✅ 記録しました！';
   render();
 });
 
-// ---- 描画 ----
 function render() {
-  // 並び替え（新しい順）
   const sorted = [...records].sort((a,b) => new Date(b.datetime) - new Date(a.datetime));
-
-  // 統計
   document.getElementById('statCount').textContent = records.length;
   if (sorted.length) {
     const latest = sorted[0];
@@ -331,14 +327,12 @@ function render() {
     document.getElementById('statRight').textContent = '–';
   }
 
-  // 一覧
   const recEl = document.getElementById('records');
   if (!sorted.length) {
     recEl.innerHTML = '<div class="empty">まだ記録がありません。<br>「測定する」から始めましょう。</div>';
   } else {
     recEl.innerHTML = sorted.map(r => {
-      const loc = r.address
-        ? r.address
+      const loc = r.address ? r.address
         : (r.lat != null ? `緯度 ${r.lat.toFixed(5)} / 経度 ${r.lon.toFixed(5)}` : '位置情報なし');
       const mapLink = r.lat != null
         ? ` <a href="https://www.google.com/maps?q=${r.lat},${r.lon}" target="_blank" rel="noopener">地図</a>` : '';
@@ -368,44 +362,110 @@ function render() {
 }
 
 function escapeHtml(s) {
-  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
-// ---- グラフ（古い順） ----
+// ---- グラフ（時間軸・1時間単位） ----
 function renderChart(sortedDesc) {
   const asc = [...sortedDesc].reverse();
-  const labels = asc.map(r => fmtDate(r.datetime).replace(/\(.\)/, ''));
-  const leftData = asc.map(r => r.left);
-  const rightData = asc.map(r => r.right);
+  const toPoints = key => asc.map(r => ({ x: new Date(r.datetime).getTime(), y: r[key] == null ? null : r[key] }));
   const ctx = document.getElementById('chart');
 
   const data = {
-    labels,
     datasets: [
-      { label: '左手', data: leftData, borderColor: '#ef4444', backgroundColor: '#ef4444', tension: .3, spanGaps: true },
-      { label: '右手', data: rightData, borderColor: '#2563eb', backgroundColor: '#2563eb', tension: .3, spanGaps: true }
+      { label: '左手', data: toPoints('left'), borderColor: '#ef4444', backgroundColor: '#ef4444', tension: .3, spanGaps: true },
+      { label: '右手', data: toPoints('right'), borderColor: '#2563eb', backgroundColor: '#2563eb', tension: .3, spanGaps: true }
     ]
   };
   const opts = {
     responsive: true, maintainAspectRatio: false,
-    interaction: { mode: 'index', intersect: false },
-    scales: { y: { beginAtZero: true, title: { display: true, text: 'kg' } } },
+    interaction: { mode: 'nearest', intersect: false },
+    parsing: false,
+    scales: {
+      x: {
+        type: 'time',
+        time: {
+          minUnit: 'hour',
+          tooltipFormat: 'yyyy/MM/dd HH:mm',
+          displayFormats: { hour: 'M/d HH:mm', day: 'M/d', minute: 'HH:mm' }
+        },
+        title: { display: true, text: '日時（1時間単位）' },
+        ticks: { maxRotation: 40, minRotation: 0, autoSkip: true, maxTicksLimit: 8 }
+      },
+      y: { beginAtZero: true, title: { display: true, text: 'kg' } }
+    },
     plugins: { legend: { position: 'top' } }
   };
-  if (chart) { chart.data = data; chart.update(); }
+  if (chart) { chart.data = data; chart.options = opts; chart.update(); }
   else { chart = new Chart(ctx, { type: 'line', data, options: opts }); }
 }
 
-// ---- エクスポート / インポート ----
+// ---- PDFで保存（印刷経由） ----
+document.getElementById('pdfBtn').addEventListener('click', () => {
+  if (!records.length) { alert('記録がまだありません。'); return; }
+  const sorted = [...records].sort((a,b) => new Date(b.datetime) - new Date(a.datetime));
+  const rows = sorted.map(r => {
+    const loc = r.address ? r.address
+      : (r.lat != null ? `緯度${r.lat.toFixed(5)} / 経度${r.lon.toFixed(5)}` : '—');
+    return `<tr>
+      <td>${fmtDate(r.datetime)}</td>
+      <td>${r.left != null ? r.left : ''}</td>
+      <td>${r.right != null ? r.right : ''}</td>
+      <td>${escapeHtml(loc)}</td>
+      <td>${escapeHtml(r.comment || '')}</td>
+    </tr>`;
+  }).join('');
+  document.getElementById('printArea').innerHTML = `
+    <h1>💪 握力測定日記</h1>
+    <div class="pmeta">出力日: ${fmtDate(new Date().toISOString())}　／　記録数: ${records.length}件</div>
+    <table>
+      <thead><tr><th>日時</th><th>左(kg)</th><th>右(kg)</th><th>場所</th><th>コメント</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+  setTimeout(() => window.print(), 100);
+});
+
+// ---- スプレッドシート(CSV)書き出し ----
+document.getElementById('csvBtn').addEventListener('click', () => {
+  if (!records.length) { alert('記録がまだありません。'); return; }
+  const sorted = [...records].sort((a,b) => new Date(a.datetime) - new Date(b.datetime));
+  const esc = v => {
+    const s = (v == null ? '' : String(v));
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const header = ['日時','左(kg)','右(kg)','住所','緯度','経度','コメント'];
+  const lines = [header.join(',')];
+  sorted.forEach(r => {
+    lines.push([
+      fmtDate(r.datetime),
+      r.left != null ? r.left : '',
+      r.right != null ? r.right : '',
+      r.address || '',
+      r.lat != null ? r.lat : '',
+      r.lon != null ? r.lon : '',
+      r.comment || ''
+    ].map(esc).join(','));
+  });
+  // BOM付きUTF-8（Excel/スプレッドシートで文字化けしない）
+  const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  downloadBlob(blob, 'grip-diary-' + new Date().toISOString().slice(0,10) + '.csv');
+});
+
+// ---- バックアップ(JSON) ----
 document.getElementById('exportBtn').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
+  downloadBlob(blob, 'grip-diary-backup-' + new Date().toISOString().slice(0,10) + '.json');
+});
+
+function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url;
-  a.download = 'grip-diary-' + new Date().toISOString().slice(0,10) + '.json';
-  a.click();
-  URL.revokeObjectURL(url);
-});
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ---- 読み込み ----
 document.getElementById('importBtn').addEventListener('click', () => document.getElementById('importFile').click());
 document.getElementById('importFile').addEventListener('change', (e) => {
   const file = e.target.files[0];
@@ -418,14 +478,10 @@ document.getElementById('importFile').addEventListener('change', (e) => {
       if (confirm(`${imported.length}件のデータを読み込みます。現在のデータに追加しますか？\n（キャンセルすると置き換えます）`)) {
         const ids = new Set(records.map(r => r.id));
         imported.forEach(r => { if (!ids.has(r.id)) records.push(r); });
-      } else {
-        records = imported;
-      }
+      } else { records = imported; }
       save(); render();
       alert('読み込み完了しました。');
-    } catch (err) {
-      alert('読み込みに失敗しました：' + err.message);
-    }
+    } catch (err) { alert('読み込みに失敗しました：' + err.message); }
     e.target.value = '';
   };
   reader.readAsText(file);

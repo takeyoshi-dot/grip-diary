@@ -97,7 +97,6 @@
     background: #fff; border-radius: 8px; cursor: pointer; color: var(--text);
   }
   .toolbar button.primary { background: var(--primary); color:#fff; border-color: var(--primary); }
-  /* modal */
   .overlay {
     position: fixed; inset: 0; background: rgba(0,0,0,0.45);
     display: none; align-items: flex-end; justify-content: center; z-index: 50;
@@ -138,7 +137,6 @@
   .btn-cancel { background: #f1f5f9; color: var(--text); }
   .btn-save { background: var(--primary); color: #fff; }
   .meta-line { font-size:.78rem; color:var(--muted); text-align:center; margin-bottom:14px; line-height:1.5;}
-  /* 印刷 (PDF保存) 用 */
   #printArea { display: none; }
   @media print {
     body { padding: 0; }
@@ -187,7 +185,6 @@
     <div id="records"></div>
   </div>
 
-  <!-- 入力モーダル -->
   <div class="overlay" id="overlay">
     <div class="modal">
       <h2>握力を入力</h2>
@@ -213,7 +210,6 @@
     </div>
   </div>
 
-  <!-- PDF(印刷)用エリア -->
   <div id="printArea"></div>
 
 <script>
@@ -365,7 +361,6 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
-// ---- グラフ（時間軸・1時間単位） ----
 function renderChart(sortedDesc) {
   const asc = [...sortedDesc].reverse();
   const toPoints = key => asc.map(r => ({ x: new Date(r.datetime).getTime(), y: r[key] == null ? null : r[key] }));
@@ -400,7 +395,6 @@ function renderChart(sortedDesc) {
   else { chart = new Chart(ctx, { type: 'line', data, options: opts }); }
 }
 
-// ---- PDFで保存（印刷経由） ----
 document.getElementById('pdfBtn').addEventListener('click', () => {
   if (!records.length) { alert('記録がまだありません。'); return; }
   const sorted = [...records].sort((a,b) => new Date(b.datetime) - new Date(a.datetime));
@@ -425,7 +419,6 @@ document.getElementById('pdfBtn').addEventListener('click', () => {
   setTimeout(() => window.print(), 100);
 });
 
-// ---- スプレッドシート(CSV)書き出し ----
 document.getElementById('csvBtn').addEventListener('click', () => {
   if (!records.length) { alert('記録がまだありません。'); return; }
   const sorted = [...records].sort((a,b) => new Date(a.datetime) - new Date(b.datetime));
@@ -446,12 +439,10 @@ document.getElementById('csvBtn').addEventListener('click', () => {
       r.comment || ''
     ].map(esc).join(','));
   });
-  // BOM付きUTF-8（Excel/スプレッドシートで文字化けしない）
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   downloadBlob(blob, 'grip-diary-' + new Date().toISOString().slice(0,10) + '.csv');
 });
 
-// ---- バックアップ(JSON) ----
 document.getElementById('exportBtn').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
   downloadBlob(blob, 'grip-diary-backup-' + new Date().toISOString().slice(0,10) + '.json');
@@ -465,7 +456,6 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// ---- 読み込み ----
 document.getElementById('importBtn').addEventListener('click', () => document.getElementById('importFile').click());
 document.getElementById('importFile').addEventListener('change', (e) => {
   const file = e.target.files[0];

@@ -7,7 +7,6 @@
 <meta name="apple-mobile-web-app-title" content="握力日記">
 <title>握力測定日記</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-adapter-date-fns/3.0.0/chartjs-adapter-date-fns.bundle.min.js"></script>
 <style>
   :root {
     --bg: #f4f6f9;
@@ -147,6 +146,9 @@
     #printArea th, #printArea td { border: 1px solid #999; padding: 5px 6px; text-align: left; vertical-align: top; }
     #printArea th { background: #eee; }
     #printArea .pmeta { font-size: 9pt; color: #444; margin-bottom: 10px; }
+    #printArea .pchart { margin-top: 18px; page-break-inside: avoid; }
+    #printArea .pchart h2 { font-size: 12pt; margin: 0 0 6px; }
+    #printArea .pchart img { width: 100%; border: 1px solid #ccc; }
   }
 </style>
 </head>
@@ -170,7 +172,7 @@
   <div class="card">
     <div class="section-title">握力の推移</div>
     <div class="chart-wrap"><canvas id="chart"></canvas></div>
-    <div class="chart-hint">横軸は日時（1時間単位まで表示）。点にさわると詳細が出ます。</div>
+    <div class="chart-hint">横軸は日時。点にさわると詳細が出ます。</div>
   </div>
 
   <div class="card">
@@ -229,6 +231,11 @@ function fmtDate(iso) {
   const w = ['日','月','火','水','木','金','土'][d.getDay()];
   const p = n => String(n).padStart(2,'0');
   return `${d.getFullYear()}/${p(d.getMonth()+1)}/${p(d.getDate())}(${w}) ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function fmtAxis(ms) {
+  const d = new Date(ms);
+  const p = n => String(n).padStart(2,'0');
+  return `${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 const measureBtn = document.getElementById('measureBtn');
@@ -361,40 +368,50 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
+// ---- グラフ（数値軸。外部ライブラリ不要で確実に表示） ----
 function renderChart(sortedDesc) {
   const asc = [...sortedDesc].reverse();
-  const toPoints = key => asc.map(r => ({ x: new Date(r.datetime).getTime(), y: r[key] == null ? null : r[key] }));
+  const toPoints = key => asc.filter(r => r[key] != null)
+                             .map(r => ({ x: new Date(r.datetime).getTime(), y: r[key] }));
   const ctx = document.getElementById('chart');
 
   const data = {
     datasets: [
-      { label: '左手', data: toPoints('left'), borderColor: '#ef4444', backgroundColor: '#ef4444', tension: .3, spanGaps: true },
-      { label: '右手', data: toPoints('right'), borderColor: '#2563eb', backgroundColor: '#2563eb', tension: .3, spanGaps: true }
+      { label: '左手', data: toPoints('left'), borderColor: '#ef4444', backgroundColor: '#ef4444', tension: .3, pointRadius: 4, spanGaps: true },
+      { label: '右手', data: toPoints('right'), borderColor: '#2563eb', backgroundColor: '#2563eb', tension: .3, pointRadius: 4, spanGaps: true }
     ]
   };
   const opts = {
     responsive: true, maintainAspectRatio: false,
+    animation: false,
     interaction: { mode: 'nearest', intersect: false },
     parsing: false,
     scales: {
       x: {
-        type: 'time',
-        time: {
-          minUnit: 'hour',
-          tooltipFormat: 'yyyy/MM/dd HH:mm',
-          displayFormats: { hour: 'M/d HH:mm', day: 'M/d', minute: 'HH:mm' }
-        },
-        title: { display: true, text: '日時（1時間単位）' },
-        ticks: { maxRotation: 40, minRotation: 0, autoSkip: true, maxTicksLimit: 8 }
+        type: 'linear',
+        title: { display: true, text: '日時' },
+        ticks: {
+          maxTicksLimit: 6, maxRotation: 40, minRotation: 0, autoSkip: true,
+          callback: (v) => fmtAxis(v)
+        }
       },
       y: { beginAtZero: true, title: { display: true, text: 'kg' } }
     },
-    plugins: { legend: { position: 'top' } }
+    plugins: {
+      legend: { position: 'top' },
+      tooltip: {
+        callbacks: {
+          title: (items) => items.length ? fmtDate(new Date(items[0].parsed.x).toISOString()) : '',
+          label: (item) => `${item.dataset.label}: ${item.parsed.y} kg`
+        }
+      }
+    }
   };
   if (chart) { chart.data = data; chart.options = opts; chart.update(); }
   else { chart = new Chart(ctx, { type: 'line', data, options: opts }); }
 }
 
+// ---- PDFで保存（テキスト表＋グラフ画像を印刷経由で） ----
 document.getElementById('pdfBtn').addEventListener('click', () => {
   if (!records.length) { alert('記録がまだありません。'); return; }
   const sorted = [...records].sort((a,b) => new Date(b.datetime) - new Date(a.datetime));
@@ -409,16 +426,24 @@ document.getElementById('pdfBtn').addEventListener('click', () => {
       <td>${escapeHtml(r.comment || '')}</td>
     </tr>`;
   }).join('');
+
+  let chartImg = '';
+  try { if (chart) chartImg = chart.toBase64Image('image/png', 1); } catch (e) {}
+  const chartBlock = chartImg
+    ? `<div class="pchart"><h2>握力の推移</h2><img src="${chartImg}"></div>` : '';
+
   document.getElementById('printArea').innerHTML = `
     <h1>💪 握力測定日記</h1>
     <div class="pmeta">出力日: ${fmtDate(new Date().toISOString())}　／　記録数: ${records.length}件</div>
     <table>
       <thead><tr><th>日時</th><th>左(kg)</th><th>右(kg)</th><th>場所</th><th>コメント</th></tr></thead>
       <tbody>${rows}</tbody>
-    </table>`;
-  setTimeout(() => window.print(), 100);
+    </table>
+    ${chartBlock}`;
+  setTimeout(() => window.print(), 150);
 });
 
+// ---- スプレッドシート(CSV) ----
 document.getElementById('csvBtn').addEventListener('click', () => {
   if (!records.length) { alert('記録がまだありません。'); return; }
   const sorted = [...records].sort((a,b) => new Date(a.datetime) - new Date(b.datetime));

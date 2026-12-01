@@ -7,6 +7,8 @@
 <meta name="apple-mobile-web-app-title" content="握力日記">
 <title>握力測定日記</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hammerjs/2.0.8/hammer.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-zoom/2.0.1/chartjs-plugin-zoom.min.js"></script>
 <style>
   :root {
     --bg: #f4f6f9;
@@ -72,6 +74,10 @@
   .stat.r .val { color: var(--right); }
   .chart-wrap { position: relative; height: 260px; }
   .chart-hint { font-size: .72rem; color: var(--muted); text-align: center; margin-top: 6px; }
+  .reset-zoom {
+    display: inline-block; margin-top: 6px; padding: 5px 12px; font-size: .72rem;
+    border: 1px solid var(--border); background: #fff; border-radius: 8px; cursor: pointer; color: var(--text);
+  }
   .section-title { font-size: 1rem; font-weight: 700; margin: 0 0 12px; }
   .rec { border-bottom: 1px solid var(--border); padding: 12px 0; }
   .rec:last-child { border-bottom: none; }
@@ -196,7 +202,9 @@
   <div class="card">
     <div class="section-title">握力の推移</div>
     <div class="chart-wrap"><canvas id="chart"></canvas></div>
-    <div class="chart-hint">横軸は日時。点にさわると詳細が出ます。</div>
+    <div class="chart-hint">2本指でピンチ＝拡大、1本指でなぞる＝横移動。点にさわると詳細。
+      <button id="resetZoomBtn" class="reset-zoom">⤢ 表示をリセット</button>
+    </div>
   </div>
 
   <div class="card">
@@ -556,12 +564,24 @@ function renderChart(sortedDesc) {
           title: (items) => items.length ? fmtDate(new Date(items[0].parsed.x).toISOString()) : '',
           label: (item) => `${item.dataset.label}: ${item.parsed.y} kg`
         }
+      },
+      zoom: {
+        pan: { enabled: true, mode: 'xy' },
+        zoom: {
+          wheel: { enabled: true },
+          pinch: { enabled: true },
+          mode: 'xy'
+        }
       }
     }
   };
   if (chart) { chart.data = data; chart.options = opts; chart.update(); }
   else { chart = new Chart(ctx, { type: 'line', data, options: opts }); }
 }
+
+document.getElementById('resetZoomBtn').addEventListener('click', () => {
+  if (chart && typeof chart.resetZoom === 'function') chart.resetZoom();
+});
 
 // ---- PDFで保存（表＋グラフ画像） ----
 document.getElementById('pdfBtn').addEventListener('click', () => {

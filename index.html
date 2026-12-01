@@ -71,15 +71,7 @@
   .stat.l .val { color: var(--left); }
   .stat.r .val { color: var(--right); }
   .chart-wrap { position: relative; height: 260px; }
-  .chart-wrap canvas { touch-action: pan-y; }
   .chart-hint { font-size: .72rem; color: var(--muted); text-align: center; margin-top: 6px; }
-  .chart-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-  .chart-head .section-title { margin: 0; }
-  .range-btns { display: flex; gap: 6px; }
-  .range-btns button {
-    padding: 5px 10px; font-size: .75rem; border: 1px solid var(--border);
-    background: #fff; border-radius: 999px; cursor: pointer; color: var(--text);
-  }
   .section-title { font-size: 1rem; font-weight: 700; margin: 0 0 12px; }
   .rec { border-bottom: 1px solid var(--border); padding: 12px 0; }
   .rec:last-child { border-bottom: none; }
@@ -88,14 +80,17 @@
   .rec-grip { font-weight: 700; font-size: 1rem; white-space: nowrap; }
   .rec-grip .l { color: var(--left); }
   .rec-grip .r { color: var(--right); }
+  .rec-actions { display: inline-flex; gap: 2px; }
   .rec-loc { font-size: .8rem; color: var(--muted); margin-top: 4px; }
   .rec-comment {
     font-size: .85rem; margin-top: 6px; background: #f8fafc;
     padding: 8px 10px; border-radius: 8px; white-space: pre-wrap;
   }
-  .rec-del {
-    background: none; border: none; color: #cbd5e1; font-size: 1.1rem;
-    cursor: pointer; padding: 0 4px;
+  .rec-thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .rec-thumbs img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); cursor: pointer; }
+  .icon-btn {
+    background: none; border: none; color: #94a3b8; font-size: 1rem;
+    cursor: pointer; padding: 0 3px;
   }
   .empty { text-align: center; color: var(--muted); padding: 20px 0; font-size: .9rem; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
@@ -112,7 +107,7 @@
   .modal {
     background: #fff; width: 100%; max-width: 640px;
     border-radius: 20px 20px 0 0; padding: 20px 18px 28px;
-    animation: slideup .25s ease;
+    animation: slideup .25s ease; max-height: 92vh; overflow-y: auto;
   }
   @keyframes slideup { from { transform: translateY(100%);} to { transform: translateY(0);} }
   .modal h2 { font-size: 1.1rem; margin: 0 0 4px; text-align: center; }
@@ -136,6 +131,19 @@
     min-height: 64px; margin-bottom: 14px;
   }
   textarea:focus { border-color: var(--primary); outline: none; }
+  .img-add-btn {
+    display: inline-block; padding: 10px 14px; font-size: .9rem; font-weight: 600;
+    border: 2px dashed var(--border); border-radius: 12px; color: var(--primary);
+    cursor: pointer; margin-bottom: 10px;
+  }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .thumb { position: relative; }
+  .thumb img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); }
+  .thumb .del {
+    position: absolute; top: -6px; right: -6px; width: 22px; height: 22px;
+    border-radius: 50%; background: #ef4444; color: #fff; border: 2px solid #fff;
+    font-size: 13px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
   .modal-actions { display: flex; gap: 10px; }
   .btn {
     flex: 1; padding: 14px; font-size: 1rem; font-weight: 700;
@@ -144,6 +152,14 @@
   .btn-cancel { background: #f1f5f9; color: var(--text); }
   .btn-save { background: var(--primary); color: #fff; }
   .meta-line { font-size:.78rem; color:var(--muted); text-align:center; margin-bottom:14px; line-height:1.5;}
+  /* ライトボックス（画像拡大） */
+  .lightbox {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 80;
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .lightbox.show { display: flex; }
+  .lightbox img { max-width: 100%; max-height: 90vh; border-radius: 8px; }
+  .lightbox .close { position: absolute; top: 16px; right: 20px; color: #fff; font-size: 2rem; cursor: pointer; }
   #printArea { display: none; }
   @media print {
     body { padding: 0; }
@@ -178,15 +194,9 @@
   </div>
 
   <div class="card">
-    <div class="chart-head">
-      <div class="section-title">握力の推移</div>
-      <div class="range-btns">
-        <button id="recentBtn">直近2週間</button>
-        <button id="allBtn">全体</button>
-      </div>
-    </div>
+    <div class="section-title">握力の推移</div>
     <div class="chart-wrap"><canvas id="chart"></canvas></div>
-    <div class="chart-hint">左右にスワイプでスクロール／2本指でピンチして拡大・縮小<br>点にさわると詳細が出ます。</div>
+    <div class="chart-hint">横軸は日時。点にさわると詳細が出ます。</div>
   </div>
 
   <div class="card">
@@ -201,9 +211,10 @@
     <div id="records"></div>
   </div>
 
+  <!-- 入力・編集モーダル -->
   <div class="overlay" id="overlay">
     <div class="modal">
-      <h2>握力を入力</h2>
+      <h2 id="modalTitle">握力を入力</h2>
       <div class="ctx" id="modalCtx"></div>
       <div class="meta-line" id="modalMeta"></div>
       <div class="grip-inputs">
@@ -219,6 +230,10 @@
         </div>
       </div>
       <textarea id="inComment" placeholder="コメント（自由記入・任意）&#10;例：体調、トレーニング後、など"></textarea>
+      <label class="img-add-btn">📷 写真を追加
+        <input id="inImage" type="file" accept="image/*" multiple style="display:none">
+      </label>
+      <div id="thumbs" class="thumbs"></div>
       <div class="modal-actions">
         <button class="btn btn-cancel" id="cancelBtn">キャンセル</button>
         <button class="btn btn-save" id="saveBtn">完了</button>
@@ -226,19 +241,35 @@
     </div>
   </div>
 
+  <!-- 画像拡大 -->
+  <div class="lightbox" id="lightbox">
+    <span class="close" id="lightboxClose">×</span>
+    <img id="lightboxImg" src="" alt="">
+  </div>
+
   <div id="printArea"></div>
 
 <script>
 const STORAGE_KEY = 'gripDiaryRecords_v1';
 let records = load();
-let pending = null;
+let pending = null;      // 新規測定の位置・日時
+let editingId = null;    // 編集中の記録ID（新規なら null）
+let modalImages = [];     // モーダルで編集中の画像配列（dataURL）
 let chart = null;
 
 function load() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
   catch (e) { return []; }
 }
-function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); }
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    return true;
+  } catch (e) {
+    alert('保存容量がいっぱいの可能性があります。写真の枚数を減らすか、古い記録を整理してください。\n（念のため「バックアップ(JSON)」で書き出しておくと安心です）');
+    return false;
+  }
+}
 
 function fmtDate(iso) {
   const d = new Date(iso);
@@ -261,7 +292,7 @@ measureBtn.addEventListener('click', () => {
 
   if (!navigator.geolocation) {
     statusEl.textContent = '⚠️ この端末は位置情報に対応していません。日時のみ記録します。';
-    openModal();
+    openModalNew();
     return;
   }
   measureBtn.disabled = true;
@@ -275,11 +306,11 @@ measureBtn.addEventListener('click', () => {
     pending.address = await reverseGeocode(pending.lat, pending.lon);
     measureBtn.disabled = false;
     statusEl.textContent = '✅ 取得完了。握力を入力してください。';
-    openModal();
+    openModalNew();
   }, (err) => {
     measureBtn.disabled = false;
     statusEl.textContent = '⚠️ 位置情報を取得できませんでした（' + err.message + '）。日時のみで記録します。';
-    openModal();
+    openModalNew();
   }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
 });
 
@@ -298,37 +329,126 @@ const inLeft = document.getElementById('inLeft');
 const inRight = document.getElementById('inRight');
 const inComment = document.getElementById('inComment');
 
-function openModal() {
-  document.getElementById('modalCtx').textContent = fmtDate(pending.datetime);
+function metaFrom(obj) {
   let meta = '';
-  if (pending.address) meta += '📍 ' + pending.address;
-  else if (pending.lat != null) meta += '📍 緯度 ' + pending.lat.toFixed(5) + ' / 経度 ' + pending.lon.toFixed(5);
+  if (obj.address) meta += '📍 ' + obj.address;
+  else if (obj.lat != null) meta += '📍 緯度 ' + Number(obj.lat).toFixed(5) + ' / 経度 ' + Number(obj.lon).toFixed(5);
   else meta += '📍 位置情報なし';
-  if (pending.accuracy) meta += '<br>（誤差 約' + Math.round(pending.accuracy) + 'm）';
-  document.getElementById('modalMeta').innerHTML = meta;
+  if (obj.accuracy) meta += '<br>（誤差 約' + Math.round(obj.accuracy) + 'm）';
+  return meta;
+}
+
+// 新規入力
+function openModalNew() {
+  editingId = null;
+  modalImages = [];
+  document.getElementById('modalTitle').textContent = '握力を入力';
+  document.getElementById('saveBtn').textContent = '完了';
+  document.getElementById('modalCtx').textContent = fmtDate(pending.datetime);
+  document.getElementById('modalMeta').innerHTML = metaFrom(pending);
   inLeft.value = ''; inRight.value = ''; inComment.value = '';
+  renderThumbs();
   overlay.classList.add('show');
   setTimeout(() => inLeft.focus(), 300);
 }
-function closeModal() { overlay.classList.remove('show'); pending = null; }
+
+// 既存の記録を編集
+function openModalEdit(id) {
+  const r = records.find(x => x.id === id);
+  if (!r) return;
+  editingId = id;
+  modalImages = Array.isArray(r.images) ? [...r.images] : [];
+  document.getElementById('modalTitle').textContent = '記録を編集';
+  document.getElementById('saveBtn').textContent = '保存';
+  document.getElementById('modalCtx').textContent = fmtDate(r.datetime);
+  document.getElementById('modalMeta').innerHTML = metaFrom(r);
+  inLeft.value = r.left != null ? r.left : '';
+  inRight.value = r.right != null ? r.right : '';
+  inComment.value = r.comment || '';
+  renderThumbs();
+  overlay.classList.add('show');
+}
+
+function closeModal() {
+  overlay.classList.remove('show');
+  pending = null; editingId = null; modalImages = [];
+}
 
 document.getElementById('cancelBtn').addEventListener('click', closeModal);
 overlay.addEventListener('click', (e) => { if (e.target === overlay) closeModal(); });
 
+// ---- 画像の取り込み（自動縮小） ----
+document.getElementById('inImage').addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []);
+  for (const f of files) {
+    try { modalImages.push(await processImage(f)); } catch (err) {}
+  }
+  renderThumbs();
+  e.target.value = '';
+});
+
+function processImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const max = 1000;
+        let w = img.width, h = img.height;
+        if (w > max || h > max) {
+          const s = Math.min(max / w, max / h);
+          w = Math.round(w * s); h = Math.round(h * s);
+        }
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(c.toDataURL('image/jpeg', 0.7));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderThumbs() {
+  const el = document.getElementById('thumbs');
+  el.innerHTML = modalImages.map((src, i) =>
+    `<div class="thumb"><img src="${src}" data-i="${i}" class="thumb-view"><span class="del" data-i="${i}">×</span></div>`
+  ).join('');
+  el.querySelectorAll('.del').forEach(b => b.addEventListener('click', () => {
+    modalImages.splice(Number(b.dataset.i), 1); renderThumbs();
+  }));
+  el.querySelectorAll('.thumb-view').forEach(im => im.addEventListener('click', () => openLightbox(im.src)));
+}
+
+// ---- 保存（新規 or 編集） ----
 document.getElementById('saveBtn').addEventListener('click', () => {
   const left = inLeft.value === '' ? null : parseFloat(inLeft.value);
   const right = inRight.value === '' ? null : parseFloat(inRight.value);
   if (left === null && right === null) { alert('左右どちらかの握力を入力してください。'); return; }
-  records.push({
-    id: Date.now(),
-    datetime: pending.datetime,
-    lat: pending.lat, lon: pending.lon, accuracy: pending.accuracy,
-    address: pending.address,
-    left, right,
-    comment: inComment.value.trim()
-  });
-  save(); closeModal();
-  statusEl.textContent = '✅ 記録しました！';
+  const comment = inComment.value.trim();
+
+  if (editingId != null) {
+    const idx = records.findIndex(r => r.id === editingId);
+    if (idx >= 0) {
+      records[idx] = { ...records[idx], left, right, comment, images: [...modalImages] };
+    }
+  } else {
+    records.push({
+      id: Date.now(),
+      datetime: pending.datetime,
+      lat: pending.lat, lon: pending.lon, accuracy: pending.accuracy,
+      address: pending.address,
+      left, right, comment,
+      images: [...modalImages]
+    });
+  }
+  if (save()) {
+    statusEl.textContent = editingId != null ? '✅ 編集を保存しました！' : '✅ 記録しました！';
+  }
+  closeModal();
   render();
 });
 
@@ -350,30 +470,39 @@ function render() {
   } else {
     recEl.innerHTML = sorted.map(r => {
       const loc = r.address ? r.address
-        : (r.lat != null ? `緯度 ${r.lat.toFixed(5)} / 経度 ${r.lon.toFixed(5)}` : '位置情報なし');
+        : (r.lat != null ? `緯度 ${Number(r.lat).toFixed(5)} / 経度 ${Number(r.lon).toFixed(5)}` : '位置情報なし');
       const mapLink = r.lat != null
         ? ` <a href="https://www.google.com/maps?q=${r.lat},${r.lon}" target="_blank" rel="noopener">地図</a>` : '';
       const grip = [];
       if (r.left != null) grip.push(`<span class="l">左 ${r.left}</span>`);
       if (r.right != null) grip.push(`<span class="r">右 ${r.right}</span>`);
+      const imgs = Array.isArray(r.images) && r.images.length
+        ? `<div class="rec-thumbs">${r.images.map(s => `<img src="${s}" class="rec-img">`).join('')}</div>` : '';
       return `<div class="rec">
         <div class="rec-top">
           <span class="rec-date">${fmtDate(r.datetime)}</span>
           <span class="rec-grip">${grip.join(' / ')} <small>kg</small>
-            <button class="rec-del" data-id="${r.id}" title="削除">🗑</button></span>
+            <span class="rec-actions">
+              <button class="icon-btn edit" data-id="${r.id}" title="編集">✏️</button>
+              <button class="icon-btn del" data-id="${r.id}" title="削除">🗑</button>
+            </span></span>
         </div>
         <div class="rec-loc">📍 ${loc}${mapLink}</div>
         ${r.comment ? `<div class="rec-comment">${escapeHtml(r.comment)}</div>` : ''}
+        ${imgs}
       </div>`;
     }).join('');
-    recEl.querySelectorAll('.rec-del').forEach(btn => {
+    recEl.querySelectorAll('.edit').forEach(btn =>
+      btn.addEventListener('click', () => openModalEdit(Number(btn.dataset.id))));
+    recEl.querySelectorAll('.del').forEach(btn =>
       btn.addEventListener('click', () => {
         if (confirm('この記録を削除しますか？')) {
           records = records.filter(r => r.id !== Number(btn.dataset.id));
           save(); render();
         }
-      });
-    });
+      }));
+    recEl.querySelectorAll('.rec-img').forEach(im =>
+      im.addEventListener('click', () => openLightbox(im.src)));
   }
   renderChart(sorted);
 }
@@ -382,69 +511,21 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
-// ---- グラフ（数値軸。スワイプでスクロール／ピンチで拡大縮小） ----
-const HOUR = 3600000, DAY = 24 * HOUR;
-const DEFAULT_SPAN = 14 * DAY;   // 最初に表示する期間
-const MIN_SPAN = 6 * HOUR;       // 拡大の上限（6時間分）
-let view = null;                 // 今表示している範囲 {min, max}
-let bounds = null;               // データ全体の範囲 {min, max}
+// ---- 画像拡大（ライトボックス） ----
+const lightbox = document.getElementById('lightbox');
+function openLightbox(src) {
+  document.getElementById('lightboxImg').src = src;
+  lightbox.classList.add('show');
+}
+document.getElementById('lightboxClose').addEventListener('click', () => lightbox.classList.remove('show'));
+lightbox.addEventListener('click', (e) => { if (e.target === lightbox) lightbox.classList.remove('show'); });
 
-function clampView(min, max) {
-  if (!bounds) return { min, max };
-  const full = bounds.max - bounds.min;
-  let span = Math.max(MIN_SPAN, Math.min(max - min, full));
-  if (min < bounds.min) min = bounds.min;
-  if (min + span > bounds.max) min = bounds.max - span;
-  return { min, max: min + span };
-}
-function applyView(min, max) {
-  if (!chart) return;
-  view = clampView(min, max);
-  chart.options.scales.x.min = view.min;
-  chart.options.scales.x.max = view.max;
-  chart.update('none');
-}
-function showRecent() {
-  if (bounds) applyView(bounds.max - DEFAULT_SPAN, bounds.max);
-}
-function showAll() {
-  if (bounds) applyView(bounds.min, bounds.max);
-}
-document.getElementById('recentBtn').addEventListener('click', showRecent);
-document.getElementById('allBtn').addEventListener('click', showAll);
-
-function buildTimeTicks(min, max) {
-  const days = (max - min) / DAY;
-  const step = days <= 1.5 ? 6 * HOUR : days <= 3 ? 12 * HOUR : days <= 6 ? DAY
-             : days <= 12 ? 2 * DAY : days <= 25 ? 4 * DAY : days <= 50 ? 7 * DAY
-             : days <= 100 ? 14 * DAY : 28 * DAY;
-  // 端末の日付の0時に合わせる
-  const start = new Date(min); start.setHours(0, 0, 0, 0);
-  const ticks = [];
-  for (let t = start.getTime(); t <= max; t += step) {
-    if (t >= min) ticks.push({ value: t });
-  }
-  return ticks;
-}
-
+// ---- グラフ（数値軸・外部ライブラリ不要） ----
 function renderChart(sortedDesc) {
   const asc = [...sortedDesc].reverse();
   const toPoints = key => asc.filter(r => r[key] != null)
                              .map(r => ({ x: new Date(r.datetime).getTime(), y: r[key] }));
   const ctx = document.getElementById('chart');
-
-  // データ全体の範囲（前後に半日の余白）
-  if (asc.length) {
-    const first = new Date(asc[0].datetime).getTime();
-    const last = new Date(asc[asc.length - 1].datetime).getTime();
-    bounds = { min: first - 12 * HOUR, max: last + 12 * HOUR };
-    if (!view) view = { min: bounds.max - DEFAULT_SPAN, max: bounds.max };
-    view = clampView(view.min, view.max);
-  } else {
-    bounds = null; view = null;
-  }
-  const allY = asc.flatMap(r => [r.left, r.right]).filter(v => v != null);
-  const yMax = allY.length ? Math.ceil(Math.max(...allY) / 5) * 5 + 5 : 50;
 
   const data = {
     datasets: [
@@ -460,21 +541,13 @@ function renderChart(sortedDesc) {
     scales: {
       x: {
         type: 'linear',
-        min: view ? view.min : undefined,
-        max: view ? view.max : undefined,
         title: { display: true, text: '日時' },
-        // 表示期間に合わせて、きりのいい日付・時刻に目盛りを置く
-        afterBuildTicks: (scale) => { scale.ticks = buildTimeTicks(scale.min, scale.max); },
         ticks: {
-          maxRotation: 0, minRotation: 0, autoSkip: false,
-          callback: (v) => {
-            const d = new Date(v);
-            if (d.getHours() === 0 && d.getMinutes() === 0) return `${d.getMonth()+1}/${d.getDate()}`;
-            return `${String(d.getHours()).padStart(2,'0')}:00`;
-          }
+          maxTicksLimit: 6, maxRotation: 40, minRotation: 0, autoSkip: true,
+          callback: (v) => fmtAxis(v)
         }
       },
-      y: { beginAtZero: true, max: yMax, title: { display: true, text: 'kg' } }
+      y: { beginAtZero: true, title: { display: true, text: 'kg' } }
     },
     plugins: {
       legend: { position: 'top' },
@@ -487,128 +560,28 @@ function renderChart(sortedDesc) {
     }
   };
   if (chart) { chart.data = data; chart.options = opts; chart.update(); }
-  else { chart = new Chart(ctx, { type: 'line', data, options: opts }); setupGestures(ctx); }
+  else { chart = new Chart(ctx, { type: 'line', data, options: opts }); }
 }
 
-// ---- タッチ操作（1本指で左右スクロール、2本指でピンチ拡大縮小） ----
-function setupGestures(canvas) {
-  // 画面上のX座標 → 横軸の値（日時）
-  const valueAt = (clientX) => {
-    const rect = canvas.getBoundingClientRect();
-    const a = chart.chartArea;
-    const ratio = (clientX - rect.left - a.left) / (a.right - a.left);
-    return view.min + ratio * (view.max - view.min);
-  };
-  const ratioAt = (clientX) => {
-    const rect = canvas.getBoundingClientRect();
-    const a = chart.chartArea;
-    return (clientX - rect.left - a.left) / (a.right - a.left);
-  };
-  const areaWidth = () => chart.chartArea.right - chart.chartArea.left;
-
-  let g = null; // ジェスチャー状態
-
-  function startPan(t) {
-    g = { type: 'pan', x: t.clientX, y: t.clientY, min: view.min, max: view.max, decided: false };
-  }
-  function startPinch(a, b) {
-    const midX = (a.clientX + b.clientX) / 2;
-    g = {
-      type: 'pinch',
-      dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1,
-      span: view.max - view.min,
-      anchor: valueAt(midX)
-    };
-  }
-
-  canvas.addEventListener('touchstart', (e) => {
-    if (!view) return;
-    if (e.touches.length === 1) startPan(e.touches[0]);
-    else if (e.touches.length === 2) { e.preventDefault(); startPinch(e.touches[0], e.touches[1]); }
-  }, { passive: false });
-
-  canvas.addEventListener('touchmove', (e) => {
-    if (!g || !view) return;
-    if (g.type === 'pinch' && e.touches.length === 2) {
-      e.preventDefault();
-      const [a, b] = e.touches;
-      const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
-      const span = g.span * g.dist / dist;
-      const r = ratioAt((a.clientX + b.clientX) / 2);
-      const min = g.anchor - r * span;
-      applyView(min, min + span);
-    } else if (g.type === 'pan' && e.touches.length === 1) {
-      const t = e.touches[0];
-      const dx = t.clientX - g.x, dy = t.clientY - g.y;
-      if (!g.decided) {
-        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
-        // 縦の動きが大きいときはページのスクロールにまかせる
-        if (Math.abs(dy) > Math.abs(dx)) { g = null; return; }
-        g.decided = true;
-      }
-      e.preventDefault();
-      const shift = -dx / areaWidth() * (g.max - g.min);
-      applyView(g.min + shift, g.max + shift);
-    }
-  }, { passive: false });
-
-  canvas.addEventListener('touchend', (e) => {
-    if (e.touches.length === 1 && view) startPan(e.touches[0]); // ピンチ後に1本指が残ったらスクロールへ
-    else if (e.touches.length === 0) g = null;
-  });
-  canvas.addEventListener('touchcancel', () => { g = null; });
-
-  // PC用：ドラッグでスクロール、トラックパッドのピンチ（ctrl+ホイール）で拡大縮小
-  let drag = null;
-  canvas.addEventListener('mousedown', (e) => {
-    if (view) drag = { x: e.clientX, min: view.min, max: view.max };
-  });
-  window.addEventListener('mousemove', (e) => {
-    if (!drag) return;
-    const shift = -(e.clientX - drag.x) / areaWidth() * (drag.max - drag.min);
-    applyView(drag.min + shift, drag.max + shift);
-  });
-  window.addEventListener('mouseup', () => { drag = null; });
-  canvas.addEventListener('wheel', (e) => {
-    if (!view) return;
-    if (e.ctrlKey) {
-      e.preventDefault();
-      const anchor = valueAt(e.clientX);
-      const r = ratioAt(e.clientX);
-      const span = (view.max - view.min) * Math.exp(e.deltaY * 0.01);
-      const min = anchor - r * span;
-      applyView(min, min + span);
-    } else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-      e.preventDefault();
-      const shift = e.deltaX / areaWidth() * (view.max - view.min);
-      applyView(view.min + shift, view.max + shift);
-    }
-  }, { passive: false });
-}
-
-// ---- PDFで保存（テキスト表＋グラフ画像を印刷経由で） ----
+// ---- PDFで保存（表＋グラフ画像） ----
 document.getElementById('pdfBtn').addEventListener('click', () => {
   if (!records.length) { alert('記録がまだありません。'); return; }
   const sorted = [...records].sort((a,b) => new Date(b.datetime) - new Date(a.datetime));
   const rows = sorted.map(r => {
     const loc = r.address ? r.address
-      : (r.lat != null ? `緯度${r.lat.toFixed(5)} / 経度${r.lon.toFixed(5)}` : '—');
+      : (r.lat != null ? `緯度${Number(r.lat).toFixed(5)} / 経度${Number(r.lon).toFixed(5)}` : '—');
+    const photo = (Array.isArray(r.images) && r.images.length) ? `（写真${r.images.length}枚）` : '';
     return `<tr>
       <td>${fmtDate(r.datetime)}</td>
       <td>${r.left != null ? r.left : ''}</td>
       <td>${r.right != null ? r.right : ''}</td>
       <td>${escapeHtml(loc)}</td>
-      <td>${escapeHtml(r.comment || '')}</td>
+      <td>${escapeHtml(r.comment || '')} ${photo}</td>
     </tr>`;
   }).join('');
 
-  // PDFには全期間のグラフを入れる（画面の表示範囲はあとで元に戻す）
   let chartImg = '';
-  const savedView = view ? { ...view } : null;
-  try {
-    if (chart) { showAll(); chartImg = chart.toBase64Image('image/png', 1); }
-  } catch (e) {}
-  if (savedView) applyView(savedView.min, savedView.max);
+  try { if (chart) chartImg = chart.toBase64Image('image/png', 1); } catch (e) {}
   const chartBlock = chartImg
     ? `<div class="pchart"><h2>握力の推移</h2><img src="${chartImg}"></div>` : '';
 
@@ -631,7 +604,7 @@ document.getElementById('csvBtn').addEventListener('click', () => {
     const s = (v == null ? '' : String(v));
     return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   };
-  const header = ['日時','左(kg)','右(kg)','住所','緯度','経度','コメント'];
+  const header = ['日時','左(kg)','右(kg)','住所','緯度','経度','コメント','写真枚数'];
   const lines = [header.join(',')];
   sorted.forEach(r => {
     lines.push([
@@ -641,7 +614,8 @@ document.getElementById('csvBtn').addEventListener('click', () => {
       r.address || '',
       r.lat != null ? r.lat : '',
       r.lon != null ? r.lon : '',
-      r.comment || ''
+      r.comment || '',
+      Array.isArray(r.images) ? r.images.length : 0
     ].map(esc).join(','));
   });
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });

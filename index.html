@@ -10,8 +10,6 @@
 <meta http-equiv="Expires" content="0">
 <title>握力測定日記</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/hammerjs/2.0.8/hammer.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-zoom/2.0.1/chartjs-plugin-zoom.min.js"></script>
 <style>
   :root {
     --bg: #f4f6f9;
@@ -568,23 +566,110 @@ function renderChart(sortedDesc) {
           title: (items) => items.length ? fmtDate(new Date(items[0].parsed.x).toISOString()) : '',
           label: (item) => `${item.dataset.label}: ${item.parsed.y} kg`
         }
-      },
-      zoom: {
-        pan: { enabled: true, mode: 'xy' },
-        zoom: {
-          wheel: { enabled: true },
-          pinch: { enabled: true },
-          mode: 'xy'
-        }
       }
     }
   };
-  if (chart) { chart.data = data; chart.options = opts; chart.update(); }
-  else { chart = new Chart(ctx, { type: 'line', data, options: opts }); }
+  if (chart) { chart.data = data; chart.options = opts; chart.update('none'); }
+  else { chart = new Chart(ctx, { type: 'line', data, options: opts }); attachZoom(ctx); }
+  // 新しいデータが入ったら全体表示にリセット
+  view = computeFullView();
+  applyView();
+}
+
+// ====== 自前のズーム＆横移動（外部ライブラリ不要） ======
+let view = null; // 現在の表示範囲 {xMin,xMax,yMin,yMax}
+
+function computeFullView() {
+  if (!chart) return null;
+  const xs = [], ys = [];
+  chart.data.datasets.forEach(ds => ds.data.forEach(p => {
+    xs.push(p.x); if (p.y != null) ys.push(p.y);
+  }));
+  if (!xs.length) return null;
+  let xMin = Math.min(...xs), xMax = Math.max(...xs);
+  if (xMin === xMax) { xMin -= 3600000; xMax += 3600000; }
+  const xPad = (xMax - xMin) * 0.05 || 3600000;
+  const yMax = ys.length ? Math.max(...ys) : 10;
+  return { xMin: xMin - xPad, xMax: xMax + xPad, yMin: 0, yMax: yMax * 1.15 };
+}
+
+function applyView() {
+  if (!chart || !view) return;
+  chart.options.scales.x.min = view.xMin;
+  chart.options.scales.x.max = view.xMax;
+  chart.options.scales.y.min = view.yMin;
+  chart.options.scales.y.max = view.yMax;
+  chart.update('none');
+}
+
+function zoomAround(fx, fy, factor) {
+  if (!view) return;
+  view.xMin = fx - (fx - view.xMin) * factor;
+  view.xMax = fx + (view.xMax - fx) * factor;
+  view.yMin = fy - (fy - view.yMin) * factor;
+  view.yMax = fy + (view.yMax - fy) * factor;
+  applyView();
+}
+
+function attachZoom(canvas) {
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const midX = t => (t[0].clientX + t[1].clientX) / 2;
+  const midY = t => (t[0].clientY + t[1].clientY) / 2;
+
+  const pxToData = (clientX, clientY) => {
+    const rect = canvas.getBoundingClientRect();
+    const a = chart.chartArea;
+    const fx = view.xMin + ((clientX - rect.left - a.left) / a.width) * (view.xMax - view.xMin);
+    const fy = view.yMax - ((clientY - rect.top - a.top) / a.height) * (view.yMax - view.yMin);
+    return { fx, fy };
+  };
+
+  let st = null;
+  canvas.addEventListener('touchstart', (e) => {
+    if (!view) return;
+    if (e.touches.length === 1) st = { mode: 'pan', x: e.touches[0].clientX, y: e.touches[0].clientY };
+    else if (e.touches.length === 2) st = { mode: 'pinch', d: dist(e.touches) };
+  }, { passive: false });
+
+  canvas.addEventListener('touchmove', (e) => {
+    if (!st || !view) return;
+    e.preventDefault();
+    const a = chart.chartArea;
+    if (st.mode === 'pan' && e.touches.length === 1) {
+      const t = e.touches[0];
+      const dpx = t.clientX - st.x, dpy = t.clientY - st.y;
+      const xPerPx = (view.xMax - view.xMin) / a.width;
+      const yPerPx = (view.yMax - view.yMin) / a.height;
+      view.xMin -= dpx * xPerPx; view.xMax -= dpx * xPerPx;
+      view.yMin += dpy * yPerPx; view.yMax += dpy * yPerPx;
+      st.x = t.clientX; st.y = t.clientY;
+      applyView();
+    } else if (st.mode === 'pinch' && e.touches.length === 2) {
+      const nd = dist(e.touches);
+      if (st.d > 0 && nd > 0) {
+        const { fx, fy } = pxToData(midX(e.touches), midY(e.touches));
+        zoomAround(fx, fy, st.d / nd);
+      }
+      st.d = nd;
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('touchend', (e) => {
+    if (e.touches.length === 0) st = null;
+    else if (e.touches.length === 1) st = { mode: 'pan', x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: false });
+
+  canvas.addEventListener('wheel', (e) => {
+    if (!view) return;
+    e.preventDefault();
+    const { fx, fy } = pxToData(e.clientX, e.clientY);
+    zoomAround(fx, fy, e.deltaY > 0 ? 1.1 : 0.9);
+  }, { passive: false });
 }
 
 document.getElementById('resetZoomBtn').addEventListener('click', () => {
-  if (chart && typeof chart.resetZoom === 'function') chart.resetZoom();
+  view = computeFullView();
+  applyView();
 });
 
 // ---- PDFで保存（表＋グラフ画像） ----

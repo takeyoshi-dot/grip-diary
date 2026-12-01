@@ -76,10 +76,12 @@
   .chart-wrap { position: relative; height: 260px; touch-action: none; }
   .chart-wrap canvas { touch-action: none; }
   .chart-hint { font-size: .72rem; color: var(--muted); text-align: center; margin-top: 6px; }
-  .reset-zoom {
-    display: inline-block; margin-top: 6px; padding: 5px 12px; font-size: .72rem;
-    border: 1px solid var(--border); background: #fff; border-radius: 8px; cursor: pointer; color: var(--text);
+  .period-row { display: flex; gap: 6px; margin-top: 10px; }
+  .period-btn {
+    flex: 1; padding: 7px 4px; font-size: .75rem; border: 1px solid var(--border);
+    background: #fff; border-radius: 8px; cursor: pointer; color: var(--text);
   }
+  .period-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
   .section-title { font-size: 1rem; font-weight: 700; margin: 0 0 12px; }
   .rec { border-bottom: 1px solid var(--border); padding: 12px 0; }
   .rec:last-child { border-bottom: none; }
@@ -204,9 +206,14 @@
   <div class="card">
     <div class="section-title">握力の推移</div>
     <div class="chart-wrap"><canvas id="chart"></canvas></div>
-    <div class="chart-hint">2本指でピンチ＝拡大、1本指でなぞる＝横移動。点にさわると詳細。
-      <button id="resetZoomBtn" class="reset-zoom">⤢ 表示をリセット</button>
+    <div class="period-row">
+      <button class="period-btn" data-days="7">7日間</button>
+      <button class="period-btn" data-days="14">14日間</button>
+      <button class="period-btn" data-days="30">30日間</button>
+      <button class="period-btn" data-days="90">90日間</button>
+      <button class="period-btn" data-days="all">全期間</button>
     </div>
+    <div class="chart-hint">ボタンで期間を切替。2本指ピンチでさらに拡大、1本指で移動もできます。</div>
   </div>
 
   <div class="card">
@@ -571,10 +578,44 @@ function renderChart(sortedDesc) {
   };
   if (chart) { chart.data = data; chart.options = opts; chart.update('none'); }
   else { chart = new Chart(ctx, { type: 'line', data, options: opts }); attachZoom(ctx); }
-  // 新しいデータが入ったら全体表示にリセット
-  view = computeFullView();
+  // 選択中の期間を維持して表示
+  setPeriod(currentPeriod);
+}
+
+// ====== 期間ボタン（直近N日間の表示） ======
+let currentPeriod = '30'; // 既定は30日間
+
+function setPeriod(days) {
+  currentPeriod = days;
+  const full = computeFullView();
+  // ボタンのハイライト更新
+  document.querySelectorAll('.period-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.days === String(days)));
+  if (!chart || !full) { view = full; applyView(); return; }
+
+  if (days === 'all') { view = full; applyView(); return; }
+
+  // 全データ点を集める
+  const pts = [];
+  let maxX = -Infinity;
+  chart.data.datasets.forEach(ds => ds.data.forEach(p => {
+    pts.push(p); if (p.x > maxX) maxX = p.x;
+  }));
+  if (!pts.length) { view = full; applyView(); return; }
+
+  const span = Number(days) * 86400000;
+  const pad = span * 0.03;
+  const xMax = maxX + pad;
+  const xMin = maxX - span;
+  // 表示範囲内の点でy軸を合わせる
+  const ys = pts.filter(p => p.x >= xMin && p.y != null).map(p => p.y);
+  const yMax = ys.length ? Math.max(...ys) * 1.15 : full.yMax;
+  view = { xMin, xMax, yMin: 0, yMax };
   applyView();
 }
+
+document.querySelectorAll('.period-btn').forEach(btn =>
+  btn.addEventListener('click', () => setPeriod(btn.dataset.days)));
 
 // ====== 自前のズーム＆横移動（外部ライブラリ不要） ======
 let view = null; // 現在の表示範囲 {xMin,xMax,yMin,yMax}
@@ -667,10 +708,6 @@ function attachZoom(canvas) {
   }, { passive: false });
 }
 
-document.getElementById('resetZoomBtn').addEventListener('click', () => {
-  view = computeFullView();
-  applyView();
-});
 
 // ---- PDFで保存（表＋グラフ画像） ----
 document.getElementById('pdfBtn').addEventListener('click', () => {

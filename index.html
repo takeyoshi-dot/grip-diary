@@ -72,7 +72,8 @@
   .stat .val { font-size: 1.3rem; font-weight: 700; }
   .stat.l .val { color: var(--left); }
   .stat.r .val { color: var(--right); }
-  .chart-wrap { position: relative; height: 260px; }
+  .chart-wrap { position: relative; height: 260px; touch-action: none; }
+  .chart-wrap canvas { touch-action: none; }
   .chart-hint { font-size: .72rem; color: var(--muted); text-align: center; margin-top: 6px; }
   .reset-zoom {
     display: inline-block; margin-top: 6px; padding: 5px 12px; font-size: .72rem;
